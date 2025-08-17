@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Λήξεις Προϊόντων (Hope)</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0ea5e9" />
+  <style>
+    body { font-family: Arial, sans-serif; margin:20px; background:#f8f9fa; }
+    h1 { text-align:center; color:#0ea5e9; }
+    .card { background:#fff; padding:12px; margin-bottom:14px; border-radius:10px; box-shadow:0 2px 5px rgba(0,0,0,0.1); }
+    .toolbar { display:flex; flex-wrap:wrap; gap:8px; }
+    .toolbar input, .toolbar select { padding:6px; border:1px solid #ccc; border-radius:6px; }
+    table { width:100%; border-collapse:collapse; }
+    th,td { border:1px solid #ddd; padding:8px; text-align:center; }
+    th { background:#0ea5e9; color:#fff; }
+    .actions button { margin:0 2px; padding:4px 8px; }
+    .searchbar input { width:100%; padding:10px; border:1px solid #ccc; border-radius:10px; }
+    .tag { padding:2px 6px; border-radius:4px; font-size:12px; }
+    .tag.ok { background:#d4edda; color:#155724; }
+    .tag.warn { background:#fff3cd; color:#856404; }
+    .tag.danger { background:#f8d7da; color:#721c24; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>📅 Λήξεις Προϊόντων</h1>
+
+    <div class="card searchbar">
+      <input type="text" id="search" placeholder="🔍 Αναζήτηση με Όνομα ή Hope...">
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <input id="name" placeholder="Όνομα Προϊόντος">
+        <input id="hope" placeholder="Hope">
+        <input id="expiry" type="date">
+        <input id="qty" type="number" placeholder="Ποσότητα">
+        <select id="sortMode">
+          <option value="today-first">Σήμερα πρώτα</option>
+          <option value="date-asc">Ημ/νία ↑</option>
+          <option value="date-desc">Ημ/νία ↓</option>
+        </select>
+        <button id="addBtn">➕ Προσθήκη</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead><tr><th>Όνομα</th><th>Hope</th><th>Λήξη</th><th>Ποσότητα</th><th>Κατάσταση</th><th>Ενέργειες</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" style="text-align:center; color:#666; padding:10px; display:none">Δεν υπάρχουν καταχωρήσεις.</div>
+    </div>
+  </div>
+
+<script>
+const KEY='expiry-products-v1'; const $=s=>document.querySelector(s);
+let products=JSON.parse(localStorage.getItem(KEY)||'[]'); let editIndex=null;
+const msDay=1000*60*60*24; const toDate=d=>new Date(new Date(d).toISOString().split('T')[0]);
+
+function save(){localStorage.setItem(KEY,JSON.stringify(products));}
+function statusTag(exp){const t=toDate(new Date()), e=toDate(exp); const diff=Math.floor((e-t)/msDay);
+  if(diff<0)return '<span class="tag danger">Ληγμένο</span>';
+  if(diff===0)return '<span class="tag warn">Σήμερα</span>';
+  if(diff<=3)return '<span class="tag warn">Σε '+diff+' ημ.</span>';
+  return '<span class="tag ok">OK</span>';}
+
+function sortItems(list){const m=$('#sortMode').value; const t=toDate(new Date());
+  return [...list].sort((a,b)=>{const da=toDate(a.expiry), db=toDate(b.expiry);
+    if(m==='today-first'){const daDiff=(da-t)/msDay, dbDiff=(db-t)/msDay;
+      if(daDiff===0&&dbDiff!==0)return -1; if(dbDiff===0&&daDiff!==0)return 1;
+      if(daDiff<0&&dbDiff>=0)return 1; if(dbDiff<0&&daDiff>=0)return -1;
+      return da-db;} if(m==='date-desc')return db-da; return da-db;});}
+
+function render(){const tb=$('#rows'); tb.innerHTML=''; let list=sortItems(products);
+  const q=$('#search').value.toLowerCase(); if(q) list=list.filter(p=>p.name.toLowerCase().includes(q)||p.hope.toLowerCase().includes(q));
+  $('#empty').style.display=list.length?'none':'block';
+  list.forEach((p,i)=>{const idx=products.indexOf(p); const tr=document.createElement('tr');
+    if(editIndex===idx){tr.innerHTML=`<td><input id="e-name" value="${p.name}"></td>
+      <td><input id="e-hope" value="${p.hope}"></td><td><input id="e-expiry" type="date" value="${p.expiry}"></td>
+      <td><input id="e-qty" type="number" value="${p.qty}"></td><td>${statusTag(p.expiry)}</td>
+      <td><button onclick="saveEdit(${idx})">Αποθήκευση</button><button onclick="cancelEdit()">Άκυρο</button></td>`;}
+    else{tr.innerHTML=`<td>${p.name}</td><td>${p.hope}</td><td>${p.expiry}</td><td>${p.qty}</td><td>${statusTag(p.expiry)}</td>
+      <td><button onclick="startEdit(${idx})">✏️</button><button onclick="removeItem(${idx})">🗑</button></td>`;}
+    tb.appendChild(tr);});}
+
+function startEdit(i){editIndex=i; render();} function cancelEdit(){editIndex=null; render();}
+function saveEdit(i){const n=$('#e-name').value, h=$('#e-hope').value, e=$('#e-expiry').value, q=parseInt($('#e-qty').value||0);
+  if(!n||!e){alert('Συμπλήρωσε όνομα και λήξη');return;} products[i]={name:n,hope:h,expiry:e,qty:q}; save(); editIndex=null; render();}
+function removeItem(i){if(confirm('Διαγραφή;')){products.splice(i,1); save(); render();}}
+function addItem(){const n=$('#name').value, h=$('#hope').value, e=$('#expiry').value, q=parseInt($('#qty').value||0);
+  if(!n||!e){alert('Συμπλήρωσε όνομα και λήξη');return;} products.push({name:n,hope:h,expiry:e,qty:q}); save(); $('#name').value=$('#hope').value=$('#expiry').value=$('#qty').value=''; render();}
+
+$('#addBtn').onclick=addItem; $('#sortMode').onchange=render; $('#search').oninput=render;
+if('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js');
+render();
+</script>
+</body>
+</html>
